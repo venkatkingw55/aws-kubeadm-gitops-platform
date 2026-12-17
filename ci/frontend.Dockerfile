@@ -1,6 +1,7 @@
 FROM alpine:3.23
 
-RUN apk add --no-cache nginx \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache nginx \
     && rm -f /etc/nginx/http.d/default.conf \
     && mkdir -p /usr/share/nginx/html
 
