@@ -1,0 +1,9 @@
+[package]
+name = "migrate"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+tokio.workspace = true
+sqlx.workspace = true
+common.workspace = true
