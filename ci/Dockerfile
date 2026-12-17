@@ -1,4 +1,10 @@
-FROM gcr.io/distroless/cc-debian12:nonroot
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 65532 --no-create-home --shell /usr/sbin/nologin nonroot
 
 WORKDIR /app
 
@@ -11,3 +17,5 @@ COPY api-gateway \
     payment-service \
     notification-service \
     /app/
+
+USER nonroot
