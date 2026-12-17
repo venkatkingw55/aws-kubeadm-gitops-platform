@@ -51,6 +51,9 @@ jobs:
       - name: Cargo build
         run: cargo build --locked --release --manifest-path backend/Cargo.toml --workspace
 
+      - name: Cargo test
+        run: cargo test --locked --release --manifest-path backend/Cargo.toml --workspace
+
       - name: Docker image
         run: |
           mkdir -p dist
