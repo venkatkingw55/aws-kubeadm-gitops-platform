@@ -1,12 +1,12 @@
 name: ci
 
 on:
-  # push:
-  #   branches:
-  #     - main
-  # pull_request: 
-  #   branches:
-  #     - main
+  push:
+    branches:
+      - main
+  pull_request: 
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       target:
@@ -60,13 +60,9 @@ jobs:
           docker build -f ci/Dockerfile -t "shop-backend:${GITHUB_SHA}" dist
 
       - name: Trivy scan
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: shop-backend:${{ github.sha }}
-          format: table
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: CRITICAL,HIGH
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.77.0
+          trivy image --skip-version-check --exit-code 1 --ignore-unfixed --severity CRITICAL,HIGH "shop-backend:${GITHUB_SHA}"
 
   frontend:
     needs: secrets
@@ -93,10 +89,6 @@ jobs:
         run: docker build -f ci/frontend.Dockerfile -t "shop-frontend:${GITHUB_SHA}" .
 
       - name: Trivy scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: shop-frontend:${{ github.sha }}
-          format: table
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: CRITICAL,HIGH
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.77.0
+          trivy image --skip-version-check --exit-code 1 --ignore-unfixed --severity CRITICAL,HIGH "shop-frontend:${GITHUB_SHA}"
