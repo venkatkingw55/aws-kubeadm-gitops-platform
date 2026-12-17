@@ -64,6 +64,54 @@ fn cart_from(items: Vec<CartItem>) -> Cart {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{cart_from, owner};
+    use axum::http::{HeaderMap, HeaderValue};
+    use common::dto::CartItem;
+    use uuid::Uuid;
+
+    #[test]
+    fn a_signed_in_user_owns_the_cart_even_when_a_session_is_present() {
+        let user_id = Uuid::new_v4();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-user-id",
+            HeaderValue::from_str(&user_id.to_string()).unwrap(),
+        );
+        headers.insert("x-session-id", HeaderValue::from_static("guest-session"));
+        assert_eq!(owner(&headers).unwrap(), format!("cart:user:{user_id}"));
+    }
+
+    #[test]
+    fn a_guest_session_must_be_a_safe_token() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-session-id", HeaderValue::from_static("guest-session"));
+        assert_eq!(owner(&headers).unwrap(), "cart:session:guest-session");
+        headers.insert("x-session-id", HeaderValue::from_static("bad id"));
+        assert!(owner(&headers).is_err());
+    }
+
+    #[test]
+    fn subtotal_is_the_sum_of_quantity_times_price() {
+        let cart = cart_from(vec![
+            CartItem {
+                product_id: Uuid::new_v4(),
+                name: "Mug".into(),
+                qty: 2,
+                unit_price_cents: 1800,
+            },
+            CartItem {
+                product_id: Uuid::new_v4(),
+                name: "Bottle".into(),
+                qty: 1,
+                unit_price_cents: 2400,
+            },
+        ]);
+        assert_eq!(cart.subtotal_cents, 6000);
+    }
+}
+
 async fn get_cart(
     State(state): State<AppState>,
     headers: HeaderMap,

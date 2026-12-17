@@ -400,3 +400,58 @@ fn card(card: &common::dto::CardInput) -> Result<(String, bool), ApiError> {
     let decline = digits.ends_with("0000");
     Ok((last4, decline))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{card, validate_shipping};
+    use common::dto::{CardInput, ShippingAddress};
+
+    fn address() -> ShippingAddress {
+        ShippingAddress {
+            full_name: "Ada Lovelace".into(),
+            line1: "1 Analytical Engine".into(),
+            city: "London".into(),
+            postal_code: "W1".into(),
+            country: "UK".into(),
+        }
+    }
+
+    #[test]
+    fn a_card_ending_in_0000_declines_and_only_the_last_four_are_kept() {
+        let (last4, decline) = card(&CardInput {
+            number: "4242 4242 4242 0000".into(),
+            exp: "12/30".into(),
+            cvc: "123".into(),
+        })
+        .unwrap();
+        assert_eq!(last4, "0000");
+        assert!(decline);
+
+        let (last4, decline) = card(&CardInput {
+            number: "4242424242424242".into(),
+            exp: "12/30".into(),
+            cvc: "123".into(),
+        })
+        .unwrap();
+        assert_eq!(last4, "4242");
+        assert!(!decline);
+    }
+
+    #[test]
+    fn a_short_card_number_is_rejected() {
+        assert!(card(&CardInput {
+            number: "4242".into(),
+            exp: "12/30".into(),
+            cvc: "123".into(),
+        })
+        .is_err());
+    }
+
+    #[test]
+    fn shipping_requires_every_line() {
+        assert!(validate_shipping(&address()).is_ok());
+        let mut missing = address();
+        missing.city = "  ".into();
+        assert!(validate_shipping(&missing).is_err());
+    }
+}

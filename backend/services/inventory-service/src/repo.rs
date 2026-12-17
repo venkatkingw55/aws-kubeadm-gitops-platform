@@ -105,3 +105,26 @@ fn validate(items: &[StockChange]) -> Result<(), ApiError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::validate;
+    use common::dto::StockChange;
+    use uuid::Uuid;
+
+    fn change(qty: i32) -> StockChange {
+        StockChange {
+            product_id: Uuid::new_v4(),
+            qty,
+        }
+    }
+
+    #[test]
+    fn reserve_quantity_is_between_one_and_twenty() {
+        assert!(validate(&[]).is_err());
+        assert!(validate(&[change(0)]).is_err());
+        assert!(validate(&[change(1)]).is_ok());
+        assert!(validate(&[change(20)]).is_ok());
+        assert!(validate(&[change(21)]).is_err());
+    }
+}

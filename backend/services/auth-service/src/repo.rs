@@ -57,6 +57,31 @@ fn normalize_email(email: &str) -> String {
     email.trim().to_lowercase()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{hash_password, normalize_email, token_hash, verify_password};
+
+    #[test]
+    fn email_is_trimmed_and_lowercased_before_lookup() {
+        assert_eq!(normalize_email("  Ada@Shop.Test "), "ada@shop.test");
+    }
+
+    #[test]
+    fn a_password_verifies_only_against_its_own_hash() {
+        let hash = hash_password("correct-horse").unwrap();
+        assert!(verify_password("correct-horse", &hash));
+        assert!(!verify_password("wrong-horse", &hash));
+        assert!(!verify_password("correct-horse", "not-a-hash"));
+    }
+
+    #[test]
+    fn refresh_tokens_are_stored_as_a_stable_hash() {
+        assert_eq!(token_hash("abc"), token_hash("abc"));
+        assert_ne!(token_hash("abc"), token_hash("abd"));
+        assert_eq!(token_hash("abc").len(), 64);
+    }
+}
+
 pub async fn register(state: &AppState, email: &str, password: &str) -> Result<AuthResponse, ApiError> {
     let email = normalize_email(email);
     if !email.contains('@') || email.len() > 200 {

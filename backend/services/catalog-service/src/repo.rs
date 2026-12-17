@@ -35,6 +35,41 @@ fn like_pattern(query: &str) -> String {
     format!("%{escaped}%")
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{like_pattern, validate};
+    use common::dto::UpsertProduct;
+    use uuid::Uuid;
+
+    fn product() -> UpsertProduct {
+        UpsertProduct {
+            category_id: Uuid::new_v4(),
+            name: "Trail Mug".into(),
+            description: "Keeps coffee hot".into(),
+            price_cents: 1800,
+            rating: 4.5,
+            specs: serde_json::json!({}),
+        }
+    }
+
+    #[test]
+    fn search_wildcards_are_escaped() {
+        assert_eq!(like_pattern("100%"), "%100\\%%");
+        assert_eq!(like_pattern("a_b"), "%a\\_b%");
+    }
+
+    #[test]
+    fn a_product_needs_a_name_and_a_price() {
+        assert!(validate(&product()).is_ok());
+        let mut blank = product();
+        blank.name = " ".into();
+        assert!(validate(&blank).is_err());
+        let mut priced = product();
+        priced.price_cents = -1;
+        assert!(validate(&priced).is_err());
+    }
+}
+
 pub async fn categories(pool: &PgPool) -> Result<Vec<Category>, ApiError> {
     let rows = sqlx::query_as::<_, (Uuid, String, String)>(
         "SELECT id, slug, name FROM categories ORDER BY name",

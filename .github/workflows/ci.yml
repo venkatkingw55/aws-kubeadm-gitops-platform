@@ -48,11 +48,11 @@ jobs:
         with:
           workspaces: backend
 
+      - name: Cargo test
+        run: cargo test --locked --manifest-path backend/Cargo.toml --workspace
+
       - name: Cargo build
         run: cargo build --locked --release --manifest-path backend/Cargo.toml --workspace
-
-      - name: Cargo test
-        run: cargo test --locked --release --manifest-path backend/Cargo.toml --workspace
 
       - name: Docker image
         run: |

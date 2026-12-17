@@ -53,3 +53,31 @@ impl IntoResponse for ApiError {
         (status, Json(body)).into_response()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ApiError;
+    use axum::response::IntoResponse;
+
+    #[test]
+    fn errors_use_the_status_the_client_branches_on() {
+        assert_eq!(
+            ApiError::Validation("bad".into()).into_response().status(),
+            axum::http::StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            ApiError::Unauthorized("no".into()).into_response().status(),
+            axum::http::StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            ApiError::TooManyRequests("slow".into())
+                .into_response()
+                .status(),
+            axum::http::StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            ApiError::Conflict("taken".into()).into_response().status(),
+            axum::http::StatusCode::CONFLICT
+        );
+    }
+}

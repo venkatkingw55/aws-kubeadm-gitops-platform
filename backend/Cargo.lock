@@ -384,10 +384,13 @@ dependencies = [
  "axum",
  "chrono",
  "dotenvy",
+ "http-body-util",
  "jsonwebtoken",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
+ "tower",
  "tracing",
  "uuid",
 ]

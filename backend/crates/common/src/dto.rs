@@ -220,3 +220,24 @@ pub fn stock_label(available: i32) -> String {
         "In Stock".into()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{stock_label, OrderStatus};
+
+    #[test]
+    fn stock_labels_follow_the_storefront_thresholds() {
+        assert_eq!(stock_label(0), "Out of Stock");
+        assert_eq!(stock_label(-1), "Out of Stock");
+        assert_eq!(stock_label(1), "Low Stock");
+        assert_eq!(stock_label(5), "Low Stock");
+        assert_eq!(stock_label(6), "In Stock");
+    }
+
+    #[test]
+    fn order_status_parses_the_stored_names() {
+        assert_eq!(OrderStatus::parse("PENDING"), Some(OrderStatus::Pending));
+        assert_eq!(OrderStatus::Confirmed.as_str(), "CONFIRMED");
+        assert_eq!(OrderStatus::parse("cancelled"), None);
+    }
+}

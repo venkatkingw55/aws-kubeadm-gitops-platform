@@ -35,3 +35,24 @@ pub fn redis_with_db(base: &str, db: u8) -> String {
 pub fn required(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("missing env {name}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::redis_with_db;
+
+    #[test]
+    fn redis_url_selects_a_logical_database() {
+        assert_eq!(
+            redis_with_db("redis://127.0.0.1:6379", 1),
+            "redis://127.0.0.1:6379/1"
+        );
+        assert_eq!(
+            redis_with_db("redis://127.0.0.1:6379/0", 2),
+            "redis://127.0.0.1:6379/2"
+        );
+        assert_eq!(
+            redis_with_db("redis://user:pass@cache.internal:6379/9", 2),
+            "redis://user:pass@cache.internal:6379/2"
+        );
+    }
+}

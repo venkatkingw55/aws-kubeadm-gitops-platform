@@ -68,3 +68,42 @@ where
         Ok(AuthUser(decode_token(token, &secret)?))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{decode_token, encode_token, Claims, ACCESS_TTL};
+    use chrono::{Duration as ChronoDuration, Utc};
+    use jsonwebtoken::{encode, EncodingKey, Header};
+    use uuid::Uuid;
+
+    #[test]
+    fn access_token_round_trips_the_user() {
+        let user_id = Uuid::new_v4();
+        let token = encode_token(user_id, "ada@shop.test", "test-secret", ACCESS_TTL).unwrap();
+        let claims = decode_token(&token, "test-secret").unwrap();
+        assert_eq!(claims.sub, user_id);
+        assert_eq!(claims.email, "ada@shop.test");
+    }
+
+    #[test]
+    fn wrong_secret_is_rejected() {
+        let token = encode_token(Uuid::new_v4(), "ada@shop.test", "test-secret", ACCESS_TTL).unwrap();
+        assert!(decode_token(&token, "other-secret").is_err());
+    }
+
+    #[test]
+    fn expired_token_is_rejected() {
+        let claims = Claims {
+            sub: Uuid::new_v4(),
+            email: "ada@shop.test".into(),
+            exp: (Utc::now() - ChronoDuration::minutes(5)).timestamp() as usize,
+        };
+        let token = encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(b"test-secret"),
+        )
+        .unwrap();
+        assert!(decode_token(&token, "test-secret").is_err());
+    }
+}
