@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-  pull_request: 
+  pull_request:
     branches:
       - main
   workflow_dispatch:
@@ -35,9 +35,9 @@ jobs:
           sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
           gitleaks detect --source . --config .gitleaks.toml --redact --verbose
 
-  backend:
+  backend-test:
     needs: secrets
-    if: github.event.inputs.target != 'frontend'
+    if: ${{ success() && github.event.inputs.target != 'frontend' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -51,40 +51,84 @@ jobs:
       - name: Cargo test
         run: cargo test --locked --manifest-path backend/Cargo.toml --workspace
 
+  backend-build:
+    needs: backend-test
+    if: ${{ success() && github.event.inputs.target != 'frontend' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+
       - name: Cargo build
         run: cargo build --locked --release --manifest-path backend/Cargo.toml --workspace
 
-      - name: Docker image
+      - name: Docker build
         run: |
           mkdir -p dist
           for bin in api-gateway auth-service catalog-service inventory-service cart-service order-service payment-service notification-service; do
             cp "backend/target/release/${bin}" dist/
           done
           docker build -f ci/Dockerfile -t "shop-backend:${GITHUB_SHA}" dist
+          docker save "shop-backend:${GITHUB_SHA}" | gzip > shop-backend.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shop-backend
+          path: shop-backend.tar.gz
+          retention-days: 1
+
+  backend-scan:
+    needs: backend-build
+    if: ${{ success() && github.event.inputs.target != 'frontend' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shop-backend
+          path: image
+
+      - name: Load image
+        run: gzip -dc image/shop-backend.tar.gz | docker load
 
       - name: Trivy scan
         run: |
           curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.77.0
           trivy image --skip-version-check --exit-code 1 --ignore-unfixed --severity CRITICAL,HIGH "shop-backend:${GITHUB_SHA}"
 
+  backend-push:
+    needs: backend-scan
+    if: ${{ success() && github.event_name != 'pull_request' && github.event.inputs.target != 'frontend' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shop-backend
+          path: image
+
+      - name: Load image
+        run: gzip -dc image/shop-backend.tar.gz | docker load
+
       - name: Push to Docker Hub
-        if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           username: venkadeshw55
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Publish backend image
-        if: github.event_name != 'pull_request'
         run: |
           docker tag "shop-backend:${GITHUB_SHA}" "venkadeshw55/shop-backend:${GITHUB_SHA}"
           docker tag "shop-backend:${GITHUB_SHA}" "venkadeshw55/shop-backend:latest"
           docker push "venkadeshw55/shop-backend:${GITHUB_SHA}"
           docker push "venkadeshw55/shop-backend:latest"
 
-  frontend:
+  frontend-build:
     needs: secrets
-    if: github.event.inputs.target != 'backend'
+    if: ${{ success() && github.event.inputs.target != 'backend' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -103,23 +147,55 @@ jobs:
           npm ci
           npm run build
 
-      - name: Docker image
-        run: docker build -f ci/frontend.Dockerfile -t "shop-frontend:${GITHUB_SHA}" .
+      - name: Docker build
+        run: |
+          docker build -f ci/frontend.Dockerfile -t "shop-frontend:${GITHUB_SHA}" .
+          docker save "shop-frontend:${GITHUB_SHA}" | gzip > shop-frontend.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shop-frontend
+          path: shop-frontend.tar.gz
+          retention-days: 1
+
+  frontend-scan:
+    needs: frontend-build
+    if: ${{ success() && github.event.inputs.target != 'backend' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shop-frontend
+          path: image
+
+      - name: Load image
+        run: gzip -dc image/shop-frontend.tar.gz | docker load
 
       - name: Trivy scan
         run: |
           curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.77.0
           trivy image --skip-version-check --exit-code 1 --ignore-unfixed --severity CRITICAL,HIGH "shop-frontend:${GITHUB_SHA}"
 
+  frontend-push:
+    needs: frontend-scan
+    if: ${{ success() && github.event_name != 'pull_request' && github.event.inputs.target != 'backend' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shop-frontend
+          path: image
+
+      - name: Load image
+        run: gzip -dc image/shop-frontend.tar.gz | docker load
+
       - name: Push to Docker Hub
-        if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           username: venkadeshw55
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Publish frontend image
-        if: github.event_name != 'pull_request'
         run: |
           docker tag "shop-frontend:${GITHUB_SHA}" "venkadeshw55/shop-frontend:${GITHUB_SHA}"
           docker tag "shop-frontend:${GITHUB_SHA}" "venkadeshw55/shop-frontend:latest"
