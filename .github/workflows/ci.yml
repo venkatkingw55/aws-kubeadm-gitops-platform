@@ -35,7 +35,7 @@ jobs:
           sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
           gitleaks detect --source . --config .gitleaks.toml --redact --verbose
 
-  backend-test:
+  backend-unit-test:
     needs: secrets
     if: ${{ success() && github.event.inputs.target != 'frontend' }}
     runs-on: ubuntu-latest
@@ -51,8 +51,8 @@ jobs:
       - name: Cargo test
         run: cargo test --locked --manifest-path backend/Cargo.toml --workspace
 
-  backend-build:
-    needs: backend-test
+  backend-cargo-build:
+    needs: backend-unit-test
     if: ${{ success() && github.event.inputs.target != 'frontend' }}
     runs-on: ubuntu-latest
     steps:
@@ -82,8 +82,8 @@ jobs:
           path: shop-backend.tar.gz
           retention-days: 1
 
-  backend-scan:
-    needs: backend-build
+  backend-trivy-scan:
+    needs: backend-cargo-build
     if: ${{ success() && github.event.inputs.target != 'frontend' }}
     runs-on: ubuntu-latest
     steps:
@@ -100,8 +100,8 @@ jobs:
           curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.77.0
           trivy image --skip-version-check --exit-code 1 --ignore-unfixed --severity CRITICAL,HIGH "shop-backend:${GITHUB_SHA}"
 
-  backend-push:
-    needs: backend-scan
+  backend-docker-push:
+    needs: backend-trivy-scan
     if: ${{ success() && github.event_name != 'pull_request' && github.event.inputs.target != 'frontend' }}
     runs-on: ubuntu-latest
     steps:
@@ -126,7 +126,7 @@ jobs:
           docker push "venkadeshw55/shop-backend:${GITHUB_SHA}"
           docker push "venkadeshw55/shop-backend:latest"
 
-  frontend-build:
+  frontend-npm-install:
     needs: secrets
     if: ${{ success() && github.event.inputs.target != 'backend' }}
     runs-on: ubuntu-latest
@@ -158,8 +158,8 @@ jobs:
           path: shop-frontend.tar.gz
           retention-days: 1
 
-  frontend-scan:
-    needs: frontend-build
+  frontend-trivy-scan:
+    needs: frontend-npm-install
     if: ${{ success() && github.event.inputs.target != 'backend' }}
     runs-on: ubuntu-latest
     steps:
@@ -176,8 +176,8 @@ jobs:
           curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.77.0
           trivy image --skip-version-check --exit-code 1 --ignore-unfixed --severity CRITICAL,HIGH "shop-frontend:${GITHUB_SHA}"
 
-  frontend-push:
-    needs: frontend-scan
+  frontend-docker-push:
+    needs: frontend-trivy-scan
     if: ${{ success() && github.event_name != 'pull_request' && github.event.inputs.target != 'backend' }}
     runs-on: ubuntu-latest
     steps:
