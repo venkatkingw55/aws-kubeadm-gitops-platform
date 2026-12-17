@@ -1,0 +1,5 @@
+title = "shop"
+
+[allowlist]
+description = "Placeholder connection values for local setup"
+paths = ['''(?:^|/)\.env\.example$''']

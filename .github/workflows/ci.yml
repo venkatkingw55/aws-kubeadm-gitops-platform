@@ -1,0 +1,102 @@
+name: ci
+
+on:
+  # push:
+  #   branches:
+  #     - main
+  # pull_request: 
+  #   branches:
+  #     - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to build
+        type: choice
+        options:
+          - both
+          - backend
+          - frontend
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret scan
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.24.2/gitleaks_8.24.2_linux_x64.tar.gz | tar -xz -C /tmp gitleaks
+          sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks detect --source . --config .gitleaks.toml --redact --verbose
+
+  backend:
+    needs: secrets
+    if: github.event.inputs.target != 'frontend'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+
+      - name: Cargo build
+        run: cargo build --locked --release --manifest-path backend/Cargo.toml --workspace
+
+      - name: Docker image
+        run: |
+          mkdir -p dist
+          for bin in api-gateway auth-service catalog-service inventory-service cart-service order-service payment-service notification-service; do
+            cp "backend/target/release/${bin}" dist/
+          done
+          docker build -f ci/Dockerfile -t "shop-backend:${GITHUB_SHA}" dist
+
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: shop-backend:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+  frontend:
+    needs: secrets
+    if: github.event.inputs.target != 'backend'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Frontend build
+        working-directory: frontend
+        env:
+          VITE_API_GATEWAY_URL: ${{ vars.VITE_API_GATEWAY_URL || 'http://127.0.0.1:8080' }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Docker image
+        run: docker build -f ci/frontend.Dockerfile -t "shop-frontend:${GITHUB_SHA}" .
+
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: shop-frontend:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
