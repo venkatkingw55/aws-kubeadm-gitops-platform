@@ -21,9 +21,19 @@ Every process answers `GET /health/docs`.
 
 Docker Compose in this repo is only for a laptop. It is not the server deployment.
 
+`.env` keeps `127.0.0.1` for processes started on the Mac. Compose runs local Postgres, Redis, NATS, the eight services, the one-shot migrate job, and the storefront.
+
 ```bash
 cp .env.example .env
-docker compose up -d
+docker compose up --build
+```
+
+Open http://127.0.0.1:5173. The gateway is http://127.0.0.1:8080.
+
+To run the binaries on the host instead, start only Redis and NATS, then use the host processes:
+
+```bash
+docker compose up -d redis nats
 make migrate
 make run-backend
 ```
@@ -32,12 +42,9 @@ In another terminal:
 
 ```bash
 cd frontend
-cp .env.example .env
 npm install
 npm run dev
 ```
-
-Open http://127.0.0.1:5173.
 
 Health checks:
 

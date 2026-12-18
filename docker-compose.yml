@@ -1,17 +1,31 @@
+# Local laptop only. Server deployment does not use this file.
+# .env uses 127.0.0.1 for host processes. Containers reach Postgres, Redis, and NATS by Compose name.
+
+x-backend: &backend
+  image: shop-backend:local
+  build:
+    context: .
+    dockerfile: ci/backend.compose.Dockerfile
+  env_file:
+    - path: .env
+      required: true
+  restart: unless-stopped
+
 services:
-  # postgres:
-  #   image: postgres:16
-  #   environment:
-  #     POSTGRES_USER: shop
-  #     POSTGRES_PASSWORD: shop
-  #     POSTGRES_DB: shop
-  #   ports:
-  #     - "5432:5432"
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "pg_isready -U shop -d shop"]
-  #     interval: 2s
-  #     timeout: 5s
-  #     retries: 20
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d shop"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
   redis:
     image: redis:7
     ports:
@@ -21,6 +35,7 @@ services:
       interval: 2s
       timeout: 5s
       retries: 20
+
   nats:
     image: nats:2
     command: ["-js", "-m", "8222"]
@@ -28,4 +43,187 @@ services:
       - "4222:4222"
       - "8222:8222"
 
-# Local laptop only. Server deployment does not use this file.
+  migrate:
+    <<: *backend
+    command: ["/app/migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/shop
+
+  auth-service:
+    <<: *backend
+    command: ["/app/auth-service"]
+    ports:
+      - "8081:8081"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/shop
+      JWT_SECRET: ${JWT_SECRET}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/health/docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  catalog-service:
+    <<: *backend
+    command: ["/app/catalog-service"]
+    ports:
+      - "8082:8082"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/shop
+      REDIS_URL: redis://redis:6379
+      INVENTORY_URL: http://inventory-service:8083
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/health/docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  inventory-service:
+    <<: *backend
+    command: ["/app/inventory-service"]
+    ports:
+      - "8083:8083"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/shop
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/health/docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  cart-service:
+    <<: *backend
+    command: ["/app/cart-service"]
+    ports:
+      - "8084:8084"
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_URL: redis://redis:6379
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8084/health/docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  order-service:
+    <<: *backend
+    command: ["/app/order-service"]
+    ports:
+      - "8085:8085"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/shop
+      NATS_URL: nats://nats:4222
+      CART_URL: http://cart-service:8084
+      INVENTORY_URL: http://inventory-service:8083
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8085/health/docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  payment-service:
+    <<: *backend
+    command: ["/app/payment-service"]
+    ports:
+      - "8086:8086"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/shop
+      NATS_URL: nats://nats:4222
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8086/health/docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  notification-service:
+    <<: *backend
+    command: ["/app/notification-service"]
+    ports:
+      - "8087:8087"
+    depends_on:
+      nats:
+        condition: service_started
+    environment:
+      NATS_URL: nats://nats:4222
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8087/health/docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api-gateway:
+    <<: *backend
+    command: ["/app/api-gateway"]
+    ports:
+      - "8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+      cart-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+    environment:
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      AUTH_URL: http://auth-service:8081
+      CATALOG_URL: http://catalog-service:8082
+      INVENTORY_URL: http://inventory-service:8083
+      CART_URL: http://cart-service:8084
+      ORDER_URL: http://order-service:8085
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health/docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  frontend:
+    build:
+      context: .
+      dockerfile: ci/frontend.compose.Dockerfile
+      args:
+        VITE_API_GATEWAY_URL: http://127.0.0.1:8080
+    ports:
+      - "5173:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12

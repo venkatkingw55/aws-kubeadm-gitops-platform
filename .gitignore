@@ -1,7 +1,9 @@
 target/
+dist/
 frontend/node_modules/
 frontend/dist/
 .env
+certs/*.crt
 logs/
 *.log
 .DS_Store
